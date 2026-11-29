@@ -29,13 +29,10 @@ def stage_2_voice(text: str, out_mp3: str):
         subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "5", "-c:a", "libmp3lame", out_mp3], check=True)
 
 def stage_3_video(text: str, audio: str, out_mp4: str):
-    # geq uses lowercase x, y, t
-    vf = (
-        "geq=lum='(255*(x/w))*(t/5)':a=255,"
-        "drawtext=text='{}':fontcolor=white:fontsize=48:box=1:boxcolor=black@0.5:boxborderw=10:x=(w-text_w)/2:y=h*0.8".format(text.replace("'", ""))
-    )
+    # Clean ffmpeg: background color, text overlay
+    vf = "drawtext=text='{}':fontcolor=white:fontsize=48:box=1:boxcolor=black@0.5:boxborderw=10:x=(w-text_w)/2:y=h*0.8".format(text.replace("'", ""))
     subprocess.run([
-        "ffmpeg", "-y", "-f", "lavfi", "-i", "nullsrc=s=1080x1920:r=24",
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:d=10",
         "-i", audio, "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", out_mp4
     ], check=True)
     if not os.path.exists(out_mp4): raise Exception("Video generation failed")
