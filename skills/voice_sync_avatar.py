@@ -1,6 +1,5 @@
 import os, json, subprocess, traceback, urllib.request, urllib.parse, random, wave, struct
 
-# Загрузка torch внутри функции, чтобы избежать ошибок импорта на уровне модуля
 def get_torch():
     import torch
     return torch
@@ -8,7 +7,8 @@ def get_torch():
 def send_tg(text):
     t, c = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
     if t and c:
-        data = json.dumps({"chat_id": c, "text": text[:3500]}).encode("utf-8")
+        clean_text = text.replace('<', '').replace('>', '')
+        data = json.dumps({"chat_id": c, "text": clean_text[:3500]}).encode("utf-8")
         req = urllib.request.Request(f"https://api.telegram.org/bot{t}/sendMessage", data=data, headers={"Content-Type": "application/json"})
         urllib.request.urlopen(req)
 
@@ -46,7 +46,7 @@ def main():
             for fn in imgs: f.write(f"file '{fn}'\nduration 5\n")
         
         subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-i", "voice.mp3", "-vf", "zoompan=z='min(zoom+0.0015,1.5)':d=125:s=1080x1920", "-c:v", "libx264", "-c:a", "aac", "-shortest", "out.mp4"], check=True)
-    except Exception:
+    except Exception as e:
         send_tg(traceback.format_exc())
 
 if __name__ == "__main__":
