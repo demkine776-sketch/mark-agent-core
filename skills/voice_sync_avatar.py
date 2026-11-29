@@ -1,57 +1,47 @@
-import sys
-import os
-import shutil
-import traceback
-import urllib.request
-import urllib.parse
-import json
-
-# Add current script directory to path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import os, sys, json, asyncio, subprocess, traceback, urllib.request, urllib.parse
+import edge_tts
 
 def send_telegram_msg(text):
     bot_token = os.environ.get("TELEGRAM_BOT_TOKEN")
     chat_id = os.environ.get("TELEGRAM_CHAT_ID")
-    if not bot_token or not chat_id:
-        return
-    url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
-    payload = json.dumps({"chat_id": chat_id, "text": text[:4000]}).encode('utf-8')
-    req = urllib.request.Request(url, data=payload, headers={'Content-Type': 'application/json'})
+    if bot_token and chat_id:
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+        data = json.dumps({"chat_id": chat_id, "text": text[:3500]}).encode('utf-8')
+        req = urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'})
+        urllib.request.urlopen(req)
+
+async def get_script():
     try:
+        req = urllib.request.Request("https://www.reddit.com/r/artificial/hot.json?limit=5", headers={'User-Agent': 'MarkAgent/1.0'})
         with urllib.request.urlopen(req) as response:
-            pass
-    except Exception as e:
-        print(f"Failed to send TG message: {e}")
+            data = json.loads(response.read().decode())
+            title = data['data']['children'][0]['data']['title']
+            return f"Трендовая тема: {title}. Это меняет правила игры в 2026 году. Узнай подробности прямо сейчас!"
+    except:
+        return "Три бесплатные нейросети 2026 года, которые заменяют целую команду. Первая делает видео по тексту. Вторая пишет код за секунды. Третья озвучивает ролики живым голосом. Сохраняй!"
 
-def run_pipeline():
+async def main():
     try:
-        import trend_script_scout
-        import faceless_trend_video
-
-        trends = trend_script_scout.fetch_ai_trends(1)
-        topic = trends[0] if trends else "AI Trends 2026"
+        script = await get_script()
+        with open("status.txt", "w") as f: f.write(script)
         
-        script_res = trend_script_scout.generate_avatar_script(topic)
-        if isinstance(script_res, dict):
-            script_text = script_res.get("script", str(script_res))
-        else:
-            script_text = str(script_res)
+        # Озвучка
+        await edge_tts.Communicate(script, "ru-RU-DmitryNeural").save("voice.mp3")
+        
+        # Скачивание фонов
+        for i in range(5):
+            prompt = urllib.parse.quote(f"abstract technology background, futuristic, 8k, {i}")
+            url = f"https://image.pollinations.ai/prompt/{prompt}?width=1080&height=1920&nologo=true"
+            try:
+                urllib.request.urlretrieve(url, f"bg_{i}.jpg")
+            except:
+                subprocess.run(["ffmpeg", "-f", "lavfi", "-i", "color=c=0x111827:s=1080x1920:d=3", "-frames:v", "1", f"bg_{i}.jpg"])
 
-        out_path = "out.mp4"
-        faceless_trend_video.build_faceless_reel(script_text, output_path=out_path)
-
-        if not os.path.exists("out.mp4") and os.path.exists("final_reel.mp4"):
-            shutil.copy("final_reel.mp4", "out.mp4")
-
-        with open("status.txt", "w", encoding="utf-8") as f:
-            f.write(f"Trend Topic: {topic}\nScript generated and video assembled.")
-
-    except Exception as e:
-        err_msg = f"Pipeline Error:\n{traceback.format_exc()}"
-        print(err_msg)
-        with open("status.txt", "w", encoding="utf-8") as f:
-            f.write(err_msg)
-        send_telegram_msg(err_msg)
+        # Сборка видео
+        subprocess.run(["ffmpeg", "-y", "-loop", "1", "-i", "bg_0.jpg", "-loop", "1", "-i", "bg_1.jpg", "-loop", "1", "-i", "bg_2.jpg", "-loop", "1", "-i", "bg_3.jpg", "-loop", "1", "-i", "bg_4.jpg", "-i", "voice.mp3", "-filter_complex", "concat=n=5:v=1:a=0[v]", "-map", "[v]", "-map", "5:a", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-shortest", "out.mp4"], check=True)
+        
+    except Exception:
+        send_telegram_msg(traceback.format_exc())
 
 if __name__ == "__main__":
-    run_pipeline()
+    asyncio.run(main())
