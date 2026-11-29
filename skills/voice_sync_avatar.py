@@ -6,7 +6,10 @@ def send_tg(text):
     if t and c:
         data = json.dumps({"chat_id": c, "text": text[:3500]}).encode("utf-8")
         req = urllib.request.Request(f"https://api.telegram.org/bot{t}/sendMessage", data=data, headers={"Content-Type": "application/json"})
-        urllib.request.urlopen(req)
+        try:
+            urllib.request.urlopen(req)
+        except Exception:
+            pass
 
 def get_script():
     try:
@@ -73,12 +76,13 @@ def main():
             f.write(f"file '{imgs[-1]}'\n")
 
         subprocess.run([
-            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-i", "voice.mp3",
-            "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,format=yuv420p",
-            "-c:v", "libx264", "-c:a", "aac", "-shortest", "out.mp4"
+            "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt",
+            "-i", "voice.mp3", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+            "-c:a", "aac", "-shortest", "out.mp4"
         ], check=True)
-        with open("status.txt", "w") as f:
-            f.write(script[:120])
+
+        with open("status.txt", "w", encoding="utf-8") as f:
+            f.write(script)
     except Exception:
         send_tg(traceback.format_exc())
 
