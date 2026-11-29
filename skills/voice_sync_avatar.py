@@ -11,8 +11,10 @@ def get_ai_trend():
     return "ИИ-агенты теперь работают автономно 24/7. Это меняет всё. Подписывайся!"
 
 def make_voice(text):
-    model, _ = torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='aidar')
+    # Убедимся, что torch загружен корректно
+    model, _ = torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='aidar', force_reload=False)
     audio = model.apply_tts(text=text, speaker='aidar', sample_rate=48000)
+    # Исправление: приведение к списку для struct
     samples = (audio.clamp(-1, 1) * 32767).to(torch.int16).tolist()
     
     with wave.open("voice.wav", "wb") as wav_file:
