@@ -1,4 +1,9 @@
-import os, json, subprocess, traceback, urllib.request, urllib.parse, random, torch, wave, struct
+import os, json, subprocess, traceback, urllib.request, urllib.parse, random, wave, struct
+
+# Загрузка torch внутри функции, чтобы избежать ошибок импорта на уровне модуля
+def get_torch():
+    import torch
+    return torch
 
 def send_tg(text):
     t, c = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
@@ -11,10 +16,9 @@ def get_ai_trend():
     return "ИИ-агенты теперь работают автономно 24/7. Это меняет всё. Подписывайся!"
 
 def make_voice(text):
-    # Убедимся, что torch загружен корректно
+    torch = get_torch()
     model, _ = torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='aidar', force_reload=False)
     audio = model.apply_tts(text=text, speaker='aidar', sample_rate=48000)
-    # Исправление: приведение к списку для struct
     samples = (audio.clamp(-1, 1) * 32767).to(torch.int16).tolist()
     
     with wave.open("voice.wav", "wb") as wav_file:
