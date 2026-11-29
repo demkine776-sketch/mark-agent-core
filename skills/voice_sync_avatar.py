@@ -1,4 +1,4 @@
-import os, json, subprocess, traceback, urllib.request, urllib.parse, random
+import os, json, subprocess, traceback, urllib.request, urllib.parse, random, torch, wave, struct
 
 def send_tg(text):
     t, c = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
@@ -11,8 +11,17 @@ def get_ai_trend():
     return "ИИ-агенты теперь работают автономно 24/7. Это меняет всё. Подписывайся!"
 
 def make_voice(text):
-    script = f"import torch; model, _ = torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='aidar'); model.save_wav(text='{text}', audio_path='voice.mp3')"
-    subprocess.run(["python3", "-c", script], check=True)
+    model, _ = torch.hub.load(repo_or_dir='snakers4/silero-models', model='silero_tts', language='ru', speaker='aidar')
+    audio = model.apply_tts(text=text, speaker='aidar', sample_rate=48000)
+    samples = (audio.clamp(-1, 1) * 32767).to(torch.int16).tolist()
+    
+    with wave.open("voice.wav", "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(48000)
+        wav_file.writeframes(struct.pack('<' + 'h'*len(samples), *samples))
+    
+    subprocess.run(["ffmpeg", "-y", "-i", "voice.wav", "voice.mp3"], check=True)
 
 def main():
     try:
