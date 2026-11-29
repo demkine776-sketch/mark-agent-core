@@ -2,7 +2,6 @@ import json
 import os
 import subprocess
 import sys
-import traceback
 import urllib.request
 
 def tg_send_text(text: str) -> None:
@@ -19,7 +18,6 @@ def tg_send_video(path: str) -> None:
     token = os.environ.get("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
     if not token or not chat_id or not os.path.exists(path): return
-    # Simple POST using curl for reliability in GH Actions
     subprocess.run([
         "curl", "-s", "-X", "POST", f"https://api.telegram.org/bot{token}/sendVideo",
         "-F", f"chat_id={chat_id}",
@@ -27,10 +25,13 @@ def tg_send_video(path: str) -> None:
     ], check=True)
 
 def make_voice(text: str, out_mp3: str):
-    # Using gTTS via shell as a robust fallback if installed, or simple sine wave
+    # Установка gTTS через pip, если нет
+    subprocess.run([sys.executable, "-m", "pip", "install", "gTTS"], check=True)
     try:
-        subprocess.run(["gtts-cli", text, "--lang", "ru", "--output", out_mp3], check=True)
-    except:
+        from gtts import gTTS
+        tts = gTTS(text=text, lang='ru')
+        tts.save(out_mp3)
+    except Exception:
         subprocess.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", "12", "-c:a", "libmp3lame", out_mp3], check=True)
 
 def main():
@@ -40,10 +41,14 @@ def main():
     
     make_voice(text, out_mp3)
     
-    vf = "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black,drawtext=text='{}':fontcolor=white:fontsize=48:x=(w-text_w)/2:y=h*0.8".format(text.replace("'", ""))
+    # Генерируем динамичный фон: градиент или шум
+    vf = (
+        "geq=lum='(P(X,Y)+(T*20))%255':a=255,"
+        "drawtext=text='{}':fontcolor=white:fontsize=48:box=1:boxcolor=black@0.5:boxborderw=10:x=(w-text_w)/2:y=h*0.8".format(text.replace("'", ""))
+    )
     
     subprocess.run([
-        "ffmpeg", "-y", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:r=24",
+        "ffmpeg", "-y", "-f", "lavfi", "-i", "nullsrc=s=1080x1920:r=24",
         "-i", out_mp3, "-vf", vf, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", "-shortest", out_mp4
     ], check=True)
     
