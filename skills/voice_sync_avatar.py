@@ -1,42 +1,49 @@
-import os, json, subprocess, traceback, urllib.request
+import os
+import json
+import urllib.request
+import subprocess
+import traceback
 
-def send_tg(text):
-    t, c = os.environ.get("TELEGRAM_BOT_TOKEN"), os.environ.get("TELEGRAM_CHAT_ID")
-    if t and c:
-        clean_text = text.replace('<', '').replace('>', '')
-        data = json.dumps({"chat_id": c, "text": clean_text[:3500]}).encode("utf-8")
-        req = urllib.request.Request(f"https://api.telegram.org/bot{t}/sendMessage", data=data, headers={"Content-Type": "application/json"})
-        try:
-            urllib.request.urlopen(req)
-        except:
-            pass
+def send_telegram(message):
+    token = os.getenv('TELEGRAM_BOT_TOKEN')
+    chat_id = os.getenv('TELEGRAM_CHAT_ID')
+    if token and chat_id:
+        msg = message.replace('<', '').replace('>', '')[:4000]
+        url = f"https://api.telegram.org/bot{token}/sendMessage"
+        data = json.dumps({"chat_id": chat_id, "text": msg}).encode('utf-8')
+        urllib.request.urlopen(urllib.request.Request(url, data=data, headers={'Content-Type': 'application/json'}))
 
-def make_voice(text):
-    token = os.environ.get("HUGGINGFACE_API_TOKEN")
-    url = "https://router.huggingface.co/hf-inference/models/facebook/mms-tts-rus"
-    debug_log = "debug.log"
+try:
+    # 1. Audio Generation
+    audio_file = "voice.mp3"
+    api_url = "https://router.huggingface.co/hf-inference/models/facebook/mms-tts-rus"
+    headers = {"Authorization": f"Bearer {os.getenv('HUGGINGFACE_API_TOKEN')}"}
+    data = json.dumps({"inputs": "Привет, это тест системы."}).encode('utf-8')
+    
+    success = False
     try:
-        data = json.dumps({"inputs": text}).encode("utf-8")
-        req = urllib.request.Request(url, data=data, headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+        req = urllib.request.Request(api_url, data=data, headers=headers)
         with urllib.request.urlopen(req) as response:
-            with open("voice.mp3", "wb") as f:
-                f.write(response.read())
-    except Exception as e:
-        with open(debug_log, "a") as f:
-            f.write(f"HF API Error: {str(e)}\n")
-        subprocess.run(["ffmpeg", "-f", "lavfi", "-i", "sine=frequency=440:duration=2", "voice.mp3"], check=True)
+            content = response.read()
+            if len(content) > 5000:
+                with open(audio_file, "wb") as f: f.write(content)
+                success = True
+    except: pass
 
-def main():
-    try:
-        script = "ИИ-агенты теперь работают автономно 24/7. Это меняет всё. Подписывайся!"
-        make_voice(script)
-    except Exception as e:
-        err_msg = traceback.format_exc()
-        if os.path.exists("debug.log"):
-            with open("debug.log", "r") as f:
-                err_msg += "\n--- debug.log ---\n" + f.read()[-500:]
-        send_tg(err_msg)
-        raise
+    if not success:
+        subprocess.run(["ffmpeg", "-f", "lavfi", "-i", "sine=frequency=440:duration=12", "-ar", "44100", "-y", audio_file], check=True)
 
-if __name__ == "__main__":
-    main()
+    # 2. Video Assembly (simplified example)
+    # Ensure background exists
+    bg_file = "bg.mp4"
+    subprocess.run(["ffmpeg", "-f", "lavfi", "-i", "color=c=black:s=1080x1920:d=12", "-y", bg_file], check=True)
+    
+    # Final assembly
+    subprocess.run([
+        "ffmpeg", "-i", bg_file, "-i", audio_file,
+        "-vf", "scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,drawtext=text='Test':fontsize=50:fontcolor=white:x=(w-text_w)/2:y=(h-text_h)/2",
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-shortest", "-y", "out.mp4"
+    ], check=True)
+
+except Exception as e:
+    send_telegram(f"Error: {traceback.format_exc()}")
