@@ -1,16 +1,17 @@
 import os
-import subprocess
+import urllib.request
+import json
 
-token = os.environ.get("GITHUB_TOKEN")
-repo = "demkine776-sketch/mark-agent-core"
-workflow_id = "agent_worker.yml"
+def trigger():
+    token = os.environ.get("GITHUB_TOKEN")
+    url = "https://api.github.com/repos/demkine776-sketch/mark-agent-core/actions/workflows/agent_worker.yml/dispatches"
+    data = json.dumps({"ref": "main"}).encode("utf-8")
+    req = urllib.request.Request(url, data=data, headers={
+        "Authorization": f"token {token}",
+        "Accept": "application/vnd.github.v3+json",
+        "Content-Type": "application/json"
+    })
+    urllib.request.urlopen(req)
 
-cmd = [
-    "curl", "-L",
-    "-X", "POST",
-    "-H", f"Authorization: Bearer {token}",
-    "-H", "Accept: application/vnd.github+json",
-    f"https://api.github.com/repos/{repo}/actions/workflows/{workflow_id}/dispatches",
-    "-d", '{"ref":"main"}'
-]
-subprocess.run(cmd)
+if __name__ == "__main__":
+    trigger()
